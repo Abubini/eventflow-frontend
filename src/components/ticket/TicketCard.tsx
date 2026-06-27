@@ -1,15 +1,19 @@
-import { CalendarDays, MapPin, User } from "lucide-react";
+import { CalendarDays, MapPin, User, Users } from "lucide-react";
 import type { TicketDTO } from "../../types";
 import { formatEventDateTime } from "../../utils/date";
 import { Badge } from "../common/Badge";
 import { regStatusBadge } from "../../utils/badges";
 
-export function TicketCard({ ticket }: { ticket: TicketDTO }) {
+interface TicketCardProps {
+  ticket: TicketDTO;
+}
+
+export function TicketCard({ ticket }: TicketCardProps) {
   const badge = regStatusBadge(ticket.status);
+  const attendeeCount = ticket.attendeeCount ?? 1;
 
   return (
     <div className="rounded-2xl overflow-hidden border border-border bg-card max-w-md w-full shadow-xl shadow-black/30">
-      {/* Header strip */}
       <div className="bg-gold px-5 py-3 flex items-center justify-between">
         <span className="font-display font-bold text-[#1a1410] text-sm tracking-wide uppercase">
           Admission Ticket
@@ -33,10 +37,13 @@ export function TicketCard({ ticket }: { ticket: TicketDTO }) {
             <User size={15} className="text-gold/70 shrink-0" />
             {ticket.attendeeName}
           </p>
+          <p className="flex items-center gap-2">
+            <Users size={15} className="text-gold/70 shrink-0" />
+            {attendeeCount} {attendeeCount === 1 ? "person" : "people"}
+          </p>
         </div>
       </div>
 
-      {/* Perforated divider */}
       <div className="relative px-5">
         <div className="ticket-perf" />
         <span className="absolute -left-[14px] -top-[9px] w-[18px] h-[18px] rounded-full bg-bg" />

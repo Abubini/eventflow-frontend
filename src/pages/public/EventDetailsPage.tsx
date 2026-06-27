@@ -26,6 +26,14 @@ export default function EventDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
+  // Raw text from the optional "number of people" input. Kept as a string
+  // (not a number) so the field can be genuinely empty rather than forced
+  // to a number — parsed down to an actual attendee count only when needed.
+  const [attendeeCountInput, setAttendeeCountInput] = useState("");
+  // Backend validation message (e.g. "only 2 seat(s) left") shown inline
+  // next to the input, in addition to the toast, since it's specific
+  // feedback the person needs to see right where they made the mistake.
+  const [registerError, setRegisterError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -39,7 +47,6 @@ export default function EventDetailsPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  // Check whether current user already holds a ticket for this event
   useEffect(() => {
     if (!id || !isAuthenticated) return;
     registrationService
@@ -71,6 +78,21 @@ export default function EventDetailsPage() {
   const full = event.capacity != null && event.registeredCount >= event.capacity;
   const badge = eventStatusBadge(event.status);
   const isOwnEvent = isAuthenticated && event.createdBy?.id === user?.id;
+  // Shown as a hint only ("X seats left") — not enforced client-side. The
+  // backend is the source of truth for capacity and returns a 400 with a
+  // clear message when the requested count exceeds what's available, so we
+  // let any value through and surface that response instead of guessing.
+  const remainingSeats = event.capacity != null ? event.capacity - event.registeredCount : null;
+
+  // The field is optional: blank or invalid input falls back to 1, same as
+  // the backend's own default when attendeeCount is omitted entirely. We
+  // only floor it at 1 here — no upper clamp — so a too-large number is
+  // actually sent and rejected by the backend's real capacity check.
+  const parsedAttendeeCount = Number.parseInt(attendeeCountInput, 10);
+  const attendeeCount =
+    attendeeCountInput.trim() === "" || Number.isNaN(parsedAttendeeCount)
+      ? 1
+      : Math.max(1, parsedAttendeeCount);
 
   const handleRegister = async () => {
     if (!isAuthenticated) {
@@ -78,13 +100,21 @@ export default function EventDetailsPage() {
       return;
     }
     setActionLoading(true);
+    setRegisterError(null);
     try {
-      await registrationService.register(event.id, { attendeeCount: 1 });
-      showToast("You're registered. Find your ticket under My Tickets.", "success");
+      await registrationService.register(event.id, { attendeeCount });
+      showToast(
+        attendeeCount === 1
+          ? "You're registered. Find your ticket under My Tickets."
+          : `You're registered for ${attendeeCount} people. Find your ticket under My Tickets.`,
+        "success"
+      );
       setRegistered(true);
-      setEvent((prev) => (prev ? { ...prev, registeredCount: prev.registeredCount + 1 } : prev));
+      setEvent((prev) => (prev ? { ...prev, registeredCount: prev.registeredCount + attendeeCount } : prev));
     } catch (err) {
-      showToast(getApiErrorMessage(err, "Couldn't complete your registration."), "error");
+      const message = getApiErrorMessage(err, "Couldn't complete your registration.");
+      setRegisterError(message);
+      showToast(message, "error");
     } finally {
       setActionLoading(false);
     }
@@ -232,6 +262,39 @@ export default function EventDetailsPage() {
                   <p className="text-sm text-text-secondary mb-4">
                     Reserve your seat — it only takes a moment.
                   </p>
+                  {canRegister && (
+                    <div className="mb-4">
+                      <label htmlFor="attendee-count" className="text-sm font-medium text-text-secondary">
+                        Number of people <span className="text-text-secondary/60">(optional, defaults to 1)</span>
+                      </label>
+                      <input
+                        id="attendee-count"
+                        type="number"
+                        min={1}
+                        placeholder="1"
+                        value={attendeeCountInput}
+                        onChange={(e) => {
+                          setAttendeeCountInput(e.target.value);
+                          setRegisterError(null);
+                        }}
+                        aria-invalid={!!registerError}
+                        className={`mt-1.5 w-full h-11 rounded-lg bg-bg border px-3.5 text-sm text-text placeholder:text-text-secondary/40 focus:outline-none focus:ring-2 focus:border-gold/50 ${
+                          registerError
+                            ? "border-red-500/60 focus:ring-red-500/40"
+                            : "border-border focus:ring-gold/50"
+                        }`}
+                      />
+                      {registerError ? (
+                        <p className="text-xs text-red-400 mt-2">{registerError}</p>
+                      ) : (
+                        remainingSeats != null && (
+                          <p className="text-xs text-text-secondary/70 mt-2">
+                            {remainingSeats} seat{remainingSeats === 1 ? "" : "s"} left
+                          </p>
+                        )
+                      )}
+                    </div>
+                  )}
                   <Button
                     fullWidth
                     isLoading={actionLoading}

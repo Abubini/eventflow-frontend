@@ -74,6 +74,7 @@ export interface TicketDTO {
   status: RegStatus;
   scanned: boolean;
   scannedAt: string | null;
+  attendeeCount: number;
   qrCodeBase64: string;
 }
 
